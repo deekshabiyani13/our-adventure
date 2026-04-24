@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Our Adventure 🌍</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --gold: #C9A84C;
+    --gold-light: #F0D080;
+    --gold-dim: rgba(201,168,76,0.15);
+    --ink: #0A0906;
+    --parchment: #F5EDD8;
+    --cream: #EDE4CC;
+    --text-main: #2A1F0A;
+    --text-muted: #7A6A4A;
+    --panel-bg: rgba(10, 9, 6, 0.82);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #0A0906;
+    cursor: none;
+  }
+
+  /* ── CUSTOM CURSOR ── */
+  #cursor {
+    position: fixed; z-index: 9999; pointer-events: none;
+    width: 10px; height: 10px;
+    background: var(--gold);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width .2s, height .2s, background .2s;
+  }
+  #cursor-ring {
+    position: fixed; z-index: 9998; pointer-events: none;
+    width: 34px; height: 34px;
+    border: 1px solid rgba(201,168,76,0.6);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: transform .12s ease, width .25s, height .25s, opacity .25s;
+  }
+  body.hovering #cursor { width: 14px; height: 14px; background: var(--gold-light); }
+  body.hovering #cursor-ring { width: 44px; height: 44px; opacity: .5; }
+
+  /* ── MAP CONTAINER ── */
+  #map-wrap {
+    position: relative; width: 100vw; height: 100vh;
+    overflow: hidden;
+  }
+
+  #map-img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    filter: brightness(0.45) saturate(0.6) sepia(0.4);
+    transform: scale(1.05);
+    transition: filter 1.2s ease, transform 1.2s ease;
+  }
+  #map-img.dim { filter: brightness(0.25) saturate(0.4) sepia(0.5); }
+
+  /* vignette */
+  #map-wrap::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(10,9,6,0.75) 100%);
+    pointer-events: none;
+  }
+
+  /* ── GRAIN OVERLAY ── */
+  #grain {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: .035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px;
+  }
+
+  /* ── HEADER ── */
+  #header {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+    padding: 32px 48px 0;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    animation: fadeDown .9s ease both;
+  }
+  .header-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300; font-style: italic;
+    font-size: clamp(28px, 4vw, 48px);
+    color: var(--parchment);
+    letter-spacing: 0.04em;
+    line-height: 1;
+  }
+  .header-title span {
+    display: block;
+    font-size: clamp(11px, 1.2vw, 13px);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+  .header-count {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 300;
+    color: rgba(245,237,216,0.45);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-align: right;
+    margin-top: 6px;
+  }
+  .header-count strong {
+    display: block;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 38px; font-weight: 300;
+    color: var(--gold);
+    line-height: 1;
+    font-style: italic;
+  }
+
+  /* ── HOTSPOTS ── */
+  .pin {
+    position: absolute; z-index: 20;
+    transform: translate(-50%, -50%);
+    cursor: none;
+  }
+  .pin-outer {
+    width: 48px; height: 48px;
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    animation: outerPulse 3s ease-in-out infinite;
+    transition: border-color .3s;
+  }
+  .pin:hover .pin-outer { border-color: rgba(201,168,76,0.7); }
+  .pin-mid {
+    width: 26px; height: 26px;
+    border: 1px solid rgba(201,168,76,0.5);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color .3s;
+  }
+  .pin-dot {
+    width: 10px; height: 10px;
+    background: var(--gold);
+    border-radius: 50%;
+    box-shadow: 0 0 8px rgba(201,168,76,0.9);
+    transition: transform .3s, background .3s;
+  }
+  .pin:hover .pin-dot { transform: scale(1.5); background: var(--gold-light); }
+
+  @keyframes outerPulse {
+    0%, 100% { transform: scale(1); opacity: .6; }
+    50% { transform: scale(1.35); opacity: 1; }
+  }
+
+  .pin-label {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px; font-weight: 400;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--gold);
+    opacity: 0;
+    transition: opacity .3s;
+    pointer-events: none;
+  }
+  .pin:hover .pin-label { opacity: 1; }
+
+  /* ── DETAIL PANEL ── */
+  #panel {
+    position: absolute; right: 0; top: 0; bottom: 0;
+    width: min(400px, 90vw);
+    z-index: 30;
+    display: flex; flex-direction: column;
+    background: var(--panel-bg);
+    backdrop-filter: blur(24px) saturate(1.2);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    border-left: 1px solid rgba(201,168,76,0.12);
+    transform: translateX(100%);
+    transition: transform .7s cubic-bezier(.22,1,.36,1);
+    overflow: hidden;
+  }
+  #panel.open { transform: translateX(0); }
+
+  #panel-img-wrap {
+    position: relative;
+    height: 260px; flex-shrink: 0;
+    overflow: hidden;
+  }
+  #panel-img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scale(1.08);
+    filter: brightness(0.75) saturate(0.8);
+    transition: transform 1s ease, filter .6s;
+  }
+  #panel.open #panel-img { transform: scale(1); filter: brightness(0.85) saturate(0.9); }
+
+  .panel-img-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 50%;
+    background: linear-gradient(to top, var(--ink), transparent);
+  }
+
+  .panel-tag {
+    position: absolute; top: 20px; left: 20px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px; font-weight: 400;
+    letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--gold);
+    border: 1px solid rgba(201,168,76,0.4);
+    padding: 5px 12px; border-radius: 2px;
+    background: rgba(10,9,6,0.5);
+  }
+
+  #panel-body {
+    flex: 1; overflow-y: auto;
+    padding: 28px 32px 32px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(201,168,76,0.2) transparent;
+  }
+  #panel-body::-webkit-scrollbar { width: 3px; }
+  #panel-body::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.25); }
+
+  #panel-country {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px; font-weight: 400;
+    letter-spacing: 0.25em; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 10px;
+  }
+  #panel-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300; font-size: clamp(28px, 4vw, 38px);
+    color: var(--parchment);
+    line-height: 1.1;
+    margin-bottom: 18px;
+  }
+
+  .panel-divider {
+    width: 40px; height: 1px;
+    background: linear-gradient(to right, var(--gold), transparent);
+    margin-bottom: 18px;
+  }
+
+  #panel-text {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14.5px; font-weight: 300;
+    line-height: 1.8; letter-spacing: 0.01em;
+    color: rgba(245,237,216,0.7);
+    margin-bottom: 28px;
+  }
+
+  .panel-meta {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 12px; margin-bottom: 28px;
+  }
+  .meta-card {
+    background: rgba(201,168,76,0.06);
+    border: 1px solid rgba(201,168,76,0.12);
+    border-radius: 4px;
+    padding: 12px 14px;
+  }
+  .meta-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 9px; font-weight: 400;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 5px;
+  }
+  .meta-value {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 18px; font-weight: 400;
+    color: var(--parchment);
+    font-style: italic;
+  }
+
+  #panel-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px;
+    background: transparent;
+    border: 1px solid rgba(201,168,76,0.35);
+    color: var(--gold);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px; font-weight: 400;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    cursor: none;
+    border-radius: 2px;
+    transition: background .25s, border-color .25s;
+    width: 100%;
+  }
+  #panel-btn:hover {
+    background: rgba(201,168,76,0.08);
+    border-color: rgba(201,168,76,0.7);
+  }
+  #panel-btn svg { transition: transform .3s; }
+  #panel-btn:hover svg { transform: translateX(4px); }
+
+  /* ── CLOSE ── */
+  #close-btn {
+    position: absolute; top: 16px; right: 16px; z-index: 40;
+    width: 36px; height: 36px;
+    background: rgba(10,9,6,0.6);
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 50%;
+    color: var(--gold); font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: none;
+    transition: background .25s, border-color .25s, transform .2s;
+    opacity: 0; pointer-events: none;
+    transition: opacity .4s, background .25s;
+  }
+  #close-btn.visible { opacity: 1; pointer-events: all; }
+  #close-btn:hover { background: rgba(201,168,76,0.12); border-color: rgba(201,168,76,0.6); }
+
+  /* ── COMPASS ── */
+  #compass {
+    position: absolute; bottom: 36px; left: 48px;
+    z-index: 20;
+    animation: fadeUp .9s 1.2s ease both;
+  }
+  .compass-ring {
+    width: 64px; height: 64px;
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .compass-ring::before {
+    content: 'N';
+    position: absolute; top: 4px;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 10px; font-weight: 400;
+    color: var(--gold); letter-spacing: .05em;
+  }
+  .compass-needle {
+    width: 1px; height: 22px;
+    background: linear-gradient(to bottom, var(--gold), rgba(201,168,76,0));
+    animation: compassSpin 12s linear infinite;
+    transform-origin: center bottom;
+  }
+  @keyframes compassSpin { to { transform: rotate(360deg); } }
+
+  /* ── BOTTOM BAR ── */
+  #bottom-bar {
+    position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%);
+    z-index: 20;
+    display: flex; gap: 8px; align-items: center;
+    animation: fadeUp .9s 1.4s ease both;
+    max-width: 90vw;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  #bottom-bar::-webkit-scrollbar { display: none; }
+  .dest-chip {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px; font-weight: 400;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(201,168,76,0.6);
+    padding: 6px 16px;
+    border: 1px solid rgba(201,168,76,0.15);
+    border-radius: 100px;
+    cursor: none;
+    transition: color .25s, border-color .25s, background .25s;
+  }
+  .dest-chip:hover, .dest-chip.active {
+    color: var(--gold);
+    border-color: rgba(201,168,76,0.5);
+    background: rgba(201,168,76,0.06);
+  }
+
+  /* ── TOOLTIP ── */
+  #tooltip {
+    position: fixed; z-index: 9990;
+    padding: 8px 14px;
+    background: rgba(10,9,6,0.85);
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 2px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px; font-weight: 300;
+    letter-spacing: 0.08em;
+    color: var(--parchment);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(16px, -50%);
+    transition: opacity .2s;
+    white-space: nowrap;
+  }
+  #tooltip.show { opacity: 1; }
+
+  /* ── LOADING SCREEN ── */
+  #loader {
+    position: fixed; inset: 0; z-index: 9000;
+    background: var(--ink);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 24px;
+    transition: opacity .8s ease;
+  }
+  #loader.hidden { opacity: 0; pointer-events: none; }
+  .loader-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 16px; font-weight: 300; font-style: italic;
+    letter-spacing: 0.35em; text-transform: uppercase;
+    color: var(--gold);
+  }
+  .loader-line {
+    width: 120px; height: 1px;
+    background: rgba(201,168,76,0.15);
+    position: relative; overflow: hidden;
+  }
+  .loader-line::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: var(--gold);
+    transform: translateX(-100%);
+    animation: loadSlide 1.4s ease forwards;
+  }
+  @keyframes loadSlide { to { transform: translateX(0); } }
+
+  /* ── KEYFRAMES ── */
+  @keyframes fadeDown { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ── CONNECTION LINES (SVG) ── */
+  #lines-svg {
+    position: absolute; inset: 0; z-index: 5;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .route-line {
+    stroke: rgba(201,168,76,0.18);
+    stroke-width: 1;
+    stroke-dasharray: 6 8;
+    fill: none;
+    animation: dashMove 4s linear infinite;
+  }
+  @keyframes dashMove { to { stroke-dashoffset: -100; } }
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+<div id="grain"></div>
+<div id="tooltip"></div>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-title">Loading our adventure</div>
+  <div class="loader-line"></div>
+</div>
+
+<!-- MAP -->
+<div id="map-wrap">
+  <img id="map-img" src="https://images.unsplash.com/photo-1526772662000-3f88f10405ff?w=1600&q=85" alt="World Map">
+
+  <!-- SVG route lines -->
+  <svg id="lines-svg" id="lines-svg"></svg>
+
+  <!-- HEADER -->
+  <div id="header">
+    <div>
+      <div class="header-title">
+        <span>Our Story</span>
+        Our Adventure
+      </div>
+    </div>
+    <div class="header-count">
+      <strong id="dest-count">2</strong>
+      Destinations
+    </div>
+  </div>
+
+  <!-- HOTSPOTS (rendered by JS) -->
+
+  <!-- COMPASS -->
+  <div id="compass">
+    <div class="compass-ring">
+      <div class="compass-needle"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM BAR (chips) -->
+  <div id="bottom-bar"></div>
+</div>
+
+<!-- DETAIL PANEL -->
+<div id="panel">
+  <div id="panel-img-wrap">
+    <img id="panel-img" src="" alt="">
+    <div class="panel-img-overlay"></div>
+    <div id="panel-tag" class="panel-tag">Destination</div>
+  </div>
+  <div id="panel-body">
+    <div id="panel-country"></div>
+    <div id="panel-title"></div>
+    <div class="panel-divider"></div>
+    <div id="panel-text"></div>
+    <div class="panel-meta" id="panel-meta"></div>
+    <button id="panel-btn">
+      <span>Dream More</span>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- CLOSE BTN -->
+<button id="close-btn" aria-label="Close panel">&#x2715;</button>
+
+<script>
+const destinations = [
+  {
+    id: 'santorini',
+    title: 'Santorini',
+    country: 'Greece',
+    flag: '🇬🇷',
+    top: '40%', left: '57%',
+    img: 'https://i.pinimg.com/1200x/d3/c6/38/d3c638aa3baffbfd91cc0ef210eabc91.jpg',
+    text: 'We will sit here together and I will annoy you by taking 100 pictures until one is perfect 😌, Santorini is where the Aegean sky bleeds into the sea. We watch the sun dissolve into the horizon, your hand in mine, the world infinite below us.',
+    meta: [
+      { label: 'Best Time', value: 'June – Sept' },
+      { label: 'Vibe', value: 'Romantic' },
+      { label: 'Must Do', value: 'Oia Sunset' },
+      { label: 'Stay', value: 'Cave Villa' }
+    ]
+  },
+  {
+    id: 'rome',
+    title: 'Roma',
+    country: 'Italy',
+    flag: '🇮🇹',
+    top: '35%', left: '52%',
+    img: 'https://i.pinimg.com/736x/1d/59/13/1d5913f676fe242c84fffc6761b4cc7b.jpg',
+    text: 'Every cobblestone in Rome holds two thousand years of love stories. We toss coins in the Trevi Fountain, eat carbonara at midnight, and get beautifully lost in streets that were never meant to be found. Midnight walks, pasta, and you,that’s all I need',
+    meta: [
+      { label: 'Best Time', value: 'Apr – June' },
+      { label: 'Vibe', value: 'Timeless' },
+      { label: 'Must Eat', value: 'Carbonara' },
+      { label: 'Wander', value: 'Trastevere' }
+    ]
+  },
+  {
+    id: 'kyoto',
+    title: 'Kyoto',
+    country: 'Japan',
+    flag: '🇯🇵',
+    top: '33%', left: '79%',
+    img: 'https://i.pinimg.com/736x/bc/80/4b/bc804b105ae60e85495b5b75d9c53920.jpg',
+    text: 'Cherry blossoms drift like pink snow through ancient temple gardens. Kyoto holds its breath for two weeks every spring and we will be there, walking the philosopher\'s path, completely still. Soft moments, quiet talks, and you beside me… perfect',
+    meta: [
+      { label: 'Best Time', value: 'March – May' },
+      { label: 'Vibe', value: 'Ethereal' },
+      { label: 'Must See', value: 'Arashiyama' },
+      { label: 'Walk', value: "Philosopher's Path" }
+    ]
+  },
+  {
+    id: 'patagonia',
+    title: 'Patagonia',
+    country: 'Argentina',
+    flag: '🇦🇷',
+    top: '74%', left: '27%',
+    img: 'https://i.pinimg.com/1200x/5b/08/26/5b082631665baecf81995421d6f61dbb.jpg',
+    text: 'At the end of the earth, glaciers crack like thunder into midnight-blue lakes. Patagonia is where the planet shows you its raw bones and you realize how small and how alive you truly are. Cold air, warm hugs, and you, that’s the plan',
+    meta: [
+      { label: 'Best Time', value: 'Nov – Feb' },
+      { label: 'Vibe', value: 'Epic' },
+      { label: 'Trek', value: 'W Circuit' },
+      { label: 'Wonder', value: 'Perito Moreno' }
+    ]
+  },
+  {
+    id: 'marrakech',
+    title: 'Marrakech',
+    country: 'Morocco',
+    flag: '🇲🇦',
+    top: '43%', left: '48%',
+    img: 'https://i.pinimg.com/1200x/5a/a4/8a/5aa48a5822ac97db831d72f594a3ee43.jpg',
+    text: 'Marrakech assaults your senses with perfume, colour and chaos and you love every second. Spice mountains in the souks, mint tea on a rooftop, the call to prayer rolling over terracotta rooftops at dusk. I’ll buy random things and blame you for it',
+    meta: [
+      { label: 'Best Time', value: 'Oct – Apr' },
+      { label: 'Vibe', value: 'Sensory' },
+      { label: 'Must See', value: 'Djemaa el-Fna' },
+      { label: 'Stay', value: 'Riad' }
+    ]
+  },
+  {
+    id: 'bali',
+    title: 'Bali',
+    country: 'Indonesia',
+    flag: '🇮🇩',
+    top: '57%', left: '76%',
+    img: 'https://i.pinimg.com/1200x/e0/31/a9/e031a96ec6e6ab68a940e24c14ca96e3.jpg',
+    text: 'Slow days, soft mornings, and you next to me 🌿, Terraced rice paddies cascade down volcanic hillsides while incense curls from a thousand temple offerings. Bali asks nothing of you except that you slow down and let the island breathe through you.',
+    meta: [
+      { label: 'Best Time', value: 'Apr – Oct' },
+      { label: 'Vibe', value: 'Spiritual' },
+      { label: 'Must See', value: 'Tegalalang' },
+      { label: 'Wander', value: 'Ubud' }
+    ]
+  },
+  {
+    id: 'iceland',
+    title: 'Iceland',
+    country: 'Iceland',
+    flag: '🇮🇸',
+    top: '18%', left: '43%',
+    img: 'https://i.pinimg.com/1200x/67/ef/d0/67efd0e380b107a93cafb52d7c5bbb14.jpg',
+    text: 'We’ll lie under the sky and I’ll wish this moment never ends ✨. The sky turns green and violet and the whole world becomes a painting. We lie in a field of snow, watching the aurora move like a living thing above us, not speaking, not needing to.',
+    meta: [
+      { label: 'Best Time', value: 'Sept – Mar' },
+      { label: 'Vibe', value: 'Otherworldly' },
+      { label: 'Chase', value: 'Northern Lights' },
+      { label: 'Drive', value: 'Ring Road' }
+    ]
+  },
+  {
+    id: 'newzealand',
+    title: 'Queenstown',
+    country: 'New Zealand',
+    flag: '🇳🇿',
+    top: '78%', left: '88%',
+    img: 'https://i.pinimg.com/736x/73/22/79/7322790bf175ed93d4f3982794644e9b.jpg',
+    text: 'Glacial lakes mirror mountains so perfect they look invented. Queenstown is where adrenaline meets silence, where you jump off a bridge at dawn and then watch the sunset over water the colour of hammered silver. I’ll scream, you’ll laugh, and we’ll remember it forever',
+    meta: [
+      { label: 'Best Time', value: 'Dec – Feb' },
+      { label: 'Vibe', value: 'Wild' },
+      { label: 'Must Do', value: 'Bungee Jump' },
+      { label: 'Drive', value: 'Milford Sound' }
+    ]
+  },
+  {
+    id: 'petra',
+    title: 'Petra',
+    country: 'Jordan',
+    flag: '🇯🇴',
+    top: '44%', left: '61%',
+    img: 'https://i.pinimg.com/1200x/48/06/73/480673f79ca63659fa9513afc7990a9b.jpg',
+    text: 'A city carved from rose-red rock, half as old as time. You walk the Siq in the early morning and the cliffs lean in overhead, and then the Treasury reveals itself and you forget to breathe for a full minute. This place feels magical… but you make it better',
+    meta: [
+      { label: 'Best Time', value: 'Mar – May' },
+      { label: 'Vibe', value: 'Ancient' },
+      { label: 'Walk', value: 'The Siq' },
+      { label: 'Stay Late', value: 'Petra by Night' }
+    ]
+  },
+  {
+    id: 'capetown',
+    title: 'Cape Town',
+    country: 'South Africa',
+    flag: '🇿🇦',
+    top: '68%', left: '53%',
+    img: 'https://i.pinimg.com/736x/04/b9/25/04b9259dde4375408b6e886a0614d42e.jpg',
+    text: 'Ocean, mountains, and you… I don’t need anything else 🌊. Table Mountain watches over the most beautiful city on earth with ancient calm. The Cape is where two oceans meet, where vineyards tumble toward clifftops, where every sunset seems personally arranged for you.',
+    meta: [
+      { label: 'Best Time', value: 'Nov – Mar' },
+      { label: 'Vibe', value: 'Majestic' },
+      { label: 'Climb', value: 'Table Mountain' },
+      { label: 'Drive', value: 'Cape Peninsula' }
+    ]
+  },
+  {
+    id: 'newyork',
+    title: 'New York',
+    country: 'USA',
+    flag: '🇺🇸',
+    top: '32%', left: '22%',
+    img: 'https://i.pinimg.com/736x/92/a1/a5/92a1a5bea064b5c48cc8b5bdee84de7b.jpg',
+    text: 'Late nights, city lights, and you holding my hand 🏙️. Eight million people, and somehow it always feels like the city exists just for you. We walk the Brooklyn Bridge at midnight, eat dumplings at 3am, and find a jazz bar that no one else seems to know about.',
+    meta: [
+      { label: 'Best Time', value: 'Sept – Nov' },
+      { label: 'Vibe', value: 'Electric' },
+      { label: 'Walk', value: 'Brooklyn Bridge' },
+      { label: 'Eat', value: 'Chinatown' }
+    ]
+  },
+  {
+    id: 'rajasthan',
+    title: 'Rajasthan',
+    country: 'India',
+    flag: '🇮🇳',
+    top: '43%', left: '66%',
+    img: 'https://i.pinimg.com/1200x/b2/ce/b9/b2ceb99b1e8348ac515f3ed1b351402c.jpg',
+    text: 'This is a place where our story belongs. Here in Bhilwara we met then again went to the same college in Jaipur and fallen in love, went on dates and enjoyed the most and still enjoying.',
+    meta: [
+      { label: 'Best Time', value: 'Oct – Mar' },
+      { label: 'Vibe', value: 'Regal' },
+      { label: 'See', value: 'Mehrangarh Fort' },
+      { label: 'Sleep', value: 'Palace Hotel' }
+    ]
+  },
+];
+
+/* ── CURSOR ── */
+const cur = document.getElementById('cursor');
+const ring = document.getElementById('cursor-ring');
+let mx = 0, my = 0, rx = 0, ry = 0;
+document.addEventListener('mousemove', e => {
+  mx = e.clientX; my = e.clientY;
+  cur.style.left = mx + 'px'; cur.style.top = my + 'px';
+});
+function animRing() {
+  rx += (mx - rx) * .12;
+  ry += (my - ry) * .12;
+  ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
+  requestAnimationFrame(animRing);
+}
+animRing();
+
+/* ── LOADER ── */
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    document.getElementById('loader').classList.add('hidden');
+    buildMap();
+  }, 1600);
+});
+
+/* ── BUILD MAP ── */
+function buildMap() {
+  const wrap = document.getElementById('map-wrap');
+  const bar = document.getElementById('bottom-bar');
+  document.getElementById('dest-count').textContent = destinations.length;
+
+  destinations.forEach((d, i) => {
+    // Pin
+    const pin = document.createElement('div');
+    pin.className = 'pin';
+    pin.style.cssText = `top:${d.top};left:${d.left};animation-delay:${i*0.15}s`;
+    pin.innerHTML = `
+      <div class="pin-outer">
+        <div class="pin-mid">
+          <div class="pin-dot"></div>
+        </div>
+      </div>
+      <div class="pin-label">${d.country}</div>
+    `;
+    pin.addEventListener('click', () => openPanel(d));
+    pin.addEventListener('mouseenter', () => {
+      document.body.classList.add('hovering');
+      showTooltip(d.title + ' ' + d.flag);
+    });
+    pin.addEventListener('mouseleave', () => {
+      document.body.classList.remove('hovering');
+      hideTooltip();
+    });
+    wrap.appendChild(pin);
+
+    // Chip
+    const chip = document.createElement('div');
+    chip.className = 'dest-chip';
+    chip.textContent = d.title;
+    chip.dataset.id = d.id;
+    chip.addEventListener('click', () => openPanel(d));
+    chip.addEventListener('mouseenter', () => document.body.classList.add('hovering'));
+    chip.addEventListener('mouseleave', () => document.body.classList.remove('hovering'));
+    bar.appendChild(chip);
+  });
+
+  drawLines();
+}
+
+/* ── ROUTE LINES ── */
+function drawLines() {
+  const svg = document.getElementById('lines-svg');
+  const w = window.innerWidth, h = window.innerHeight;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+  const coords = destinations.map(d => ({
+    x: (parseFloat(d.left) / 100) * w,
+    y: (parseFloat(d.top) / 100) * h
+  }));
+
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = coords[i], b = coords[i+1];
+    const mx = (a.x + b.x) / 2;
+    const my = Math.min(a.y, b.y) - 60;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`);
+    path.classList.add('route-line');
+    svg.appendChild(path);
+  }
+}
+
+/* ── PANEL ── */
+function openPanel(d) {
+  document.getElementById('panel-img').src = d.img;
+  document.getElementById('panel-tag').textContent = d.country;
+  document.getElementById('panel-country').textContent = d.country + ' ' + d.flag;
+  document.getElementById('panel-title').textContent = d.title;
+  document.getElementById('panel-text').textContent = d.text;
+
+  const meta = document.getElementById('panel-meta');
+  meta.innerHTML = d.meta.map(m => `
+    <div class="meta-card">
+      <div class="meta-label">${m.label}</div>
+      <div class="meta-value">${m.value}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('close-btn').classList.add('visible');
+  document.getElementById('map-img').classList.add('dim');
+
+  document.querySelectorAll('.dest-chip').forEach(c =>
+    c.classList.toggle('active', c.dataset.id === d.id));
+
+setTimeout(() => {
+  const challenges = [
+    "💖 Tell me 3 things you love about me",
+    "📞 Call me right now",
+    "😂 Send me your funniest selfie",
+    "💌 Write me a cute message",
+    "🎶 Dedicate a song to me"
+  ];
+
+  const random = challenges[Math.floor(Math.random() * challenges.length)];
+
+  alert("🎲 Challenge:\n\n" + random);
+}, 800);
+
+}
+
+function closePanel() {
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('close-btn').classList.remove('visible');
+  document.getElementById('map-img').classList.remove('dim');
+  document.querySelectorAll('.dest-chip').forEach(c => c.classList.remove('active'));
+}
+
+document.getElementById('close-btn').addEventListener('click', closePanel);
+document.getElementById('close-btn').addEventListener('mouseenter', () => document.body.classList.add('hovering'));
+document.getElementById('close-btn').addEventListener('mouseleave', () => document.body.classList.remove('hovering'));
+document.getElementById('panel-btn').addEventListener('mouseenter', () => document.body.classList.add('hovering'));
+document.getElementById('panel-btn').addEventListener('mouseleave', () => document.body.classList.remove('hovering'));
+document.getElementById('panel-btn').addEventListener('click', () => {
+  const title = document.getElementById('panel-title').textContent;
+  alert('✈️  Start planning ' + title + '...\n\n(Integrate your booking engine here!)');
+});
+
+/* ── TOOLTIP ── */
+const tip = document.getElementById('tooltip');
+function showTooltip(text) {
+  tip.textContent = text;
+  tip.classList.add('show');
+}
+function hideTooltip() { tip.classList.remove('show'); }
+document.addEventListener('mousemove', e => {
+  tip.style.left = e.clientX + 'px';
+  tip.style.top = e.clientY + 'px';
+});
+
+/* ── KEYBOARD ── */
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closePanel(); });
+</script>
+</body>
+</html>
